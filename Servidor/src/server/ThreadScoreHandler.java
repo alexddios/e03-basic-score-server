@@ -1,6 +1,7 @@
 package server;
 
 import model.HighScores;
+import server.comandos.FabricaComandos;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -38,7 +39,10 @@ public class ThreadScoreHandler implements Runnable{
         }
     }
 
-    /** Bucle de mensajes: termina con 'bye' o cuando readLine() devuelve null. */
+    /**
+     * Bucle de mensajes: termina con 'bye' o cuando readLine() devuelve null.
+     * Cada mensaje se convierte en un Comando con FabricaComandos y se ejecuta.
+     */
     private void processClient(BufferedReader in, PrintWriter out) {
         String line;
         boolean done = false;
@@ -51,7 +55,7 @@ public class ThreadScoreHandler implements Runnable{
                     if (line.trim().equals("bye"))
                         done = true;
                     else
-                        doRequest(line, out);
+                        FabricaComandos.crear(line,hs,out).ejecutar();
                 }
             }
         } catch (IOException e) {
@@ -59,16 +63,5 @@ public class ThreadScoreHandler implements Runnable{
         }
     }
 
-    /** Atiende 'get' y 'score'; el resto de mensajes se ignora. */
-    private void doRequest(String line, PrintWriter out) {
-        if (line.trim().toLowerCase().equals("get")) {
-            System.out.println("Processing 'get'");
-            out.println(hs.toString());
-        } else if ((line.length() >= 6) && // "score"
-                (line.substring(0, 5).toLowerCase().equals("score"))) {
-            System.out.println("Processing 'score'");
-            hs.addScore(line.substring(5));
-        } else
-            System.out.println("Ignoring input line");
-    }
+
 }

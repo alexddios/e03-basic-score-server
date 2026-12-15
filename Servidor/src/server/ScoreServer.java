@@ -1,6 +1,7 @@
 package server;
 
 import model.HighScores;
+import server.comandos.FabricaComandos;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -53,6 +54,8 @@ public class ScoreServer {
     /**
      * Bucle de mensajes de un cliente. Termina si el cliente envía 'bye'
      * o si readLine() devuelve null (el cliente cerró la conexión sin despedirse).
+     * Cada mensaje se convierte en un Comando con FabricaComandos y se ejecuta: aquí no se sabe
+     * qué mensajes existen ('get', 'score'...), y los desconocidos se ignoran sin romper el servidor.
      */
     private void processClient(BufferedReader in, PrintWriter out) {
         String line;
@@ -66,7 +69,7 @@ public class ScoreServer {
                     if (line.trim().equals("bye"))
                         done = true;
                     else
-                        doRequest(line, out);
+                        FabricaComandos.crear(line,hs,out).ejecutar();
                 }
             }
         } catch (IOException e) {
@@ -74,21 +77,6 @@ public class ScoreServer {
         }
     }
 
-    /**
-     * Atiende 'get' (responde con la lista) y 'score' (quita la palabra y añade la puntuación).
-     * Cualquier otro mensaje se ignora sin romper el servidor.
-     */
-    private void doRequest(String line, PrintWriter out) {
-        if (line.trim().toLowerCase().equals("get")) {
-            System.out.println("Processing 'get'");
-            out.println(hs.toString());
-        } else if ((line.length() >= 6) && // "score"
-                (line.substring(0, 5).toLowerCase().equals("score"))) {
-            System.out.println("Processing 'score'");
-            hs.addScore(line.substring(5));   // de "score ana & 50 &" queda " ana & 50 &"
-        } else
-            System.out.println("Ignoring input line");
-    }
 
     static void main() {
         new ScoreServer();
