@@ -34,7 +34,13 @@ e03-basic-score-server/
 │   ├── server/
 │   │   ├── ScoreServer.java        → servidor secuencial
 │   │   ├── ThreadScoreServer.java  → servidor multihilo: acepta conexiones
-│   │   └── ThreadScoreHandler.java → hilo que atiende a un cliente
+│   │   ├── ThreadScoreHandler.java → hilo que atiende a un cliente
+│   │   └── comandos/               → patrones Command y Factory: un mensaje = un objeto
+│   │       ├── Comando.java        → interfaz con ejecutar()
+│   │       ├── ComandoGet.java     → 'get': responde con el ranking
+│   │       ├── ComandoScore.java   → 'score': añade una puntuación
+│   │       ├── ComandoIgnorar.java → cualquier otra línea
+│   │       └── FabricaComandos.java → elige el comando según la línea
 │   ├── model/
 │   │   ├── HighScores.java         → el ranking
 │   │   └── ScoreInfo.java          → una entrada del ranking
@@ -110,6 +116,15 @@ classDiagram
     Runnable <|.. ThreadScoreHandler
     ThreadScoreHandler <.. ThreadScoreServer
     ScoreServer *-- HighScores
+    class Comando { <<interface>> }
+    ScoreServer ..> FabricaComandos
+    ThreadScoreHandler ..> FabricaComandos
+    FabricaComandos ..> Comando : crea
+    Comando <|.. ComandoGet
+    Comando <|.. ComandoScore
+    Comando <|.. ComandoIgnorar
+    ComandoGet --> HighScores
+    ComandoScore --> HighScores
 ```
 
 |Flecha|Significado|Ejemplo|
@@ -467,7 +482,7 @@ public class ScoreServer {
                     if (line.trim().equals("bye"))
                         done = true;
                     else
-                        doRequest(line, out);
+                        FabricaComandos.crear(line, hs, out).ejecutar();
                 }
             }
         } catch (IOException e) {
@@ -475,17 +490,6 @@ public class ScoreServer {
         }
     }
 
-    private void doRequest(String line, PrintWriter out) {
-        if (line.trim().toLowerCase().equals("get")) {
-            System.out.println("Processing 'get'");
-            out.println(hs.toString());
-        } else if ((line.length() >= 6) && // "score"
-                (line.substring(0, 5).toLowerCase().equals("score"))) {
-            System.out.println("Processing 'score'");
-            hs.addScore(line.substring(5));   // de "score ana & 50 &" queda " ana & 50 &"
-        } else
-            System.out.println("Ignoring input line");
-    }
 
     static void main() {
         new ScoreServer();
@@ -495,7 +499,7 @@ public class ScoreServer {
 
 - El constructor ocupa el puerto y repite: `accept()` → atender → cerrar → guardar.
 - Mientras está en **`processClient`** no vuelve a `accept()`: por eso solo atiende a uno.
-- **`doRequest`** distingue `get` y `score`. `line.substring(5)` quita la palabra `score`.
+- Cada línea que no es `bye` se convierte en un **`Comando`** con `FabricaComandos` y se ejecuta. El servidor no sabe qué mensajes existen (ver [Los mensajes como comandos](#los-mensajes-como-comandos)).
 
 ---
 
@@ -542,7 +546,7 @@ public class ThreadScoreHandler implements Runnable{
                     if (line.trim().equals("bye"))
                         done = true;
                     else
-                        doRequest(line, out);
+                        FabricaComandos.crear(line, hs, out).ejecutar();
                 }
             }
         } catch (IOException e) {
@@ -550,22 +554,49 @@ public class ThreadScoreHandler implements Runnable{
         }
     }
 
-    private void doRequest(String line, PrintWriter out) {
-        if (line.trim().toLowerCase().equals("get")) {
-            System.out.println("Processing 'get'");
-            out.println(hs.toString());
-        } else if ((line.length() >= 6) && // "score"
-                (line.substring(0, 5).toLowerCase().equals("score"))) {
-            System.out.println("Processing 'score'");
-            hs.addScore(line.substring(5));
+}
+```
+
+- Hace lo mismo que `ScoreServer` con un cliente, dentro de **`run()`**, con la misma `FabricaComandos`.
+- Recibe el `HighScores` **compartido** en el constructor.
+
+---
+
+### Los mensajes como comandos
+
+Antes, `ScoreServer` y `ThreadScoreHandler` tenían cada uno un `doRequest` **idéntico** con el `if` que distinguía `get`, `score` y el resto. Ahora cada mensaje es un objeto (**patrón Command**) y una sola clase decide cuál toca (**patrón Factory**), en el paquete `server.comandos`.
+
+```java
+public interface Comando {
+    void ejecutar();
+}
+```
+
+```java
+public class FabricaComandos {
+    public static Comando crear(String linea, HighScores hs, PrintWriter out) {
+        if (linea.trim().toLowerCase().equals("get")) {
+            return new ComandoGet(hs, out);
+        } else if ((linea.length() >= 6) && // "score"
+                (linea.substring(0, 5).toLowerCase().equals("score"))) {
+            return new ComandoScore(hs, linea);
         } else
-            System.out.println("Ignoring input line");
+            return new ComandoIgnorar();
     }
 }
 ```
 
-- Hace lo mismo que `ScoreServer` con un cliente, dentro de **`run()`**.
-- Recibe el `HighScores` **compartido** en el constructor.
+| Clase | Mensaje | Qué hace `ejecutar()` |
+|---|---|---|
+| `ComandoGet` | `get` | Escribe `Processing 'get'` y responde `hs.toString()` por `out`. |
+| `ComandoScore` | `score ...` | Escribe `Processing 'score'` y `hs.addScore(linea.substring(5))`: quita la palabra `score`. No responde. |
+| `ComandoIgnorar` | Cualquier otra cosa | Escribe `Ignoring input line`. |
+
+- **`FabricaComandos` nunca devuelve `null`**: lo desconocido es un `ComandoIgnorar`. Así el servidor puede escribir `crear(...).ejecutar()` sin comprobar nada.
+- Cada comando recibe en el constructor **solo lo que necesita**: `ComandoGet` el ranking y el canal de respuesta, `ComandoScore` el ranking y la línea, `ComandoIgnorar` nada.
+- `bye` **no** es un comando: no hace nada con el ranking, sino que termina el bucle de `processClient`, y eso es cosa del servidor.
+- **Añadir un mensaje** al protocolo es crear su clase y una condición en la fábrica; los dos servidores no se tocan.
+- Con el servidor multihilo, cada hilo crea sus propios comandos, pero todos comparten el **mismo** `HighScores`, que sigue protegido con `synchronized`.
 
 ---
 

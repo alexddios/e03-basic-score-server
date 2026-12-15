@@ -24,6 +24,7 @@ Las puntuaciones se guardan en `scores.txt`, en la carpeta desde la que se ejecu
 ```
 Servidor/src/
 ├── server/   ScoreServer (secuencial), ThreadScoreServer y ThreadScoreHandler (multihilo)
+│   └── comandos/  patrones Command y Factory: FabricaComandos convierte cada línea en ComandoGet, ComandoScore o ComandoIgnorar
 ├── model/    HighScores (el ranking) y ScoreInfo (una entrada)
 └── util/     FicheroEntrada y FicheroSalida
 Cliente/src/
