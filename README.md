@@ -39,3 +39,7 @@ Cliente/src/
 La documentación completa (sockets, protocolo, hilos, recorrido por clases y pruebas) está en [`docs/U1 - E03 - Servidor de puntuaciones.md`](docs/U1%20-%20E03%20-%20Servidor%20de%20puntuaciones.md).
 
 Se puede probar una simulación en el navegador en [alexddios.github.io/proyectos/servidor-puntuaciones](https://alexddios.github.io/proyectos/servidor-puntuaciones).
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE) © 2026 Álex De Dios.
